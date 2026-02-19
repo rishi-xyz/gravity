@@ -1,0 +1,245 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model User {
+  id             String    @id @default(cuid())
+  name           String?
+  email          String    @unique
+  emailVerified  DateTime? @map("email_verified")
+  image          String?
+  password       String?   @db.Text
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  accounts      Account[]
+  sessions      Session[]
+  custodialWallet CustodialWallet?
+  userWallet    UserWallet?
+  conversations Conversation[]
+  nfts          NFT[]
+  transactions  Transaction[]
+
+  @@map("users")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model CustodialWallet {
+  id                  String   @id @default(cuid())
+  userId              String   @unique @map("user_id")
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  walletAddress       String   @unique @map("wallet_address")
+  encryptedPrivateKey String   @map("encrypted_private_key") @db.Text
+  publicKey           String   @map("public_key")
+  
+  balance             String   @default("0")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("custodial_wallets")
+}
+
+model UserWallet {
+  id              String     @id @default(cuid())
+  userId          String     @unique @map("user_id")
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  walletAddress   String     @unique @map("wallet_address")
+  walletType      WalletType @map("wallet_type")
+  
+  isConnected     Boolean    @default(false) @map("is_connected")
+  lastConnectedAt DateTime?  @map("last_connected_at")
+  
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  @@map("user_wallets")
+}
+
+enum WalletType {
+  ARGENTX
+  BRAAVOS
+  METAMASK_SNAP
+}
+
+model Conversation {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  title       String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  
+  messages    Message[]
+
+  @@map("conversations")
+}
+
+model Message {
+  id              String        @id @default(cuid())
+  conversationId  String        @map("conversation_id")
+  conversation    Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  
+  role            MessageRole
+  content         String        @db.Text
+  contentType     ContentType   @default(TEXT) @map("content_type")
+  
+  actionType      ActionType?   @map("action_type")
+  actionData      Json?         @map("action_data")
+  actionStatus    ActionStatus? @map("action_status")
+  
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  @@map("messages")
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum ContentType {
+  TEXT
+  VOICE
+  IMAGE
+}
+
+enum ActionType {
+  MINT_NFT
+  SEND_TRANSACTION
+  SWAP_TOKENS
+  DEPLOY_CONTRACT
+  GET_BALANCE
+}
+
+enum ActionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  AWAITING_CONFIRMATION
+}
+
+model NFT {
+  id              String     @id @default(cuid())
+  userId          String     @map("user_id")
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  name            String
+  description     String?    @db.Text
+  imageUrl        String     @map("image_url")
+  tokenId         String?    @map("token_id")
+  contractAddress String?    @map("contract_address")
+  
+  mintedAt        DateTime?  @map("minted_at")
+  transactionHash String?    @map("transaction_hash")
+  mintStatus      MintStatus @default(DRAFT) @map("mint_status")
+  
+  prompt          String?    @db.Text
+  metadataUri     String?    @map("metadata_uri")
+  
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  @@map("nfts")
+}
+
+enum MintStatus {
+  DRAFT
+  PENDING
+  MINTED
+  FAILED
+}
+
+model Transaction {
+  id              String              @id @default(cuid())
+  userId          String              @map("user_id")
+  user            User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  type            TransactionType
+  hash            String?
+  status          TransactionStatus   @default(PENDING)
+  
+  amount          String?
+  tokenAddress    String?             @map("token_address")
+  tokenSymbol     String?             @map("token_symbol")
+  
+  fromAddress     String              @map("from_address")
+  toAddress       String?             @map("to_address")
+  
+  gasFee          String?             @map("gas_fee")
+  gasToken        String?             @map("gas_token")
+  
+  mcpToolId       String?             @map("mcp_tool_id")
+  mcpParameters   Json?               @map("mcp_parameters")
+  
+  errorMessage    String?             @map("error_message") @db.Text
+  retryCount      Int                 @default(0) @map("retry_count")
+  
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  @@map("transactions")
+}
+
+enum TransactionType {
+  TRANSFER
+  NFT_MINT
+  CONTRACT_DEPLOY
+  TOKEN_APPROVAL
+  SWAP
+}
+
+enum TransactionStatus {
+  PENDING
+  AWAITING_SIGNATURE
+  PROCESSING
+  CONFIRMED
+  FAILED
+  CANCELLED
+}

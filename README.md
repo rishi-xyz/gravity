@@ -1,36 +1,216 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Gravity Monorepo
 
-## Getting Started
+AI-powered blockchain assistant on Starknet - Web, Telegram, and extensible MCP tools.
 
-First, run the development server:
+## 🏗️ Architecture
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```
+gravity/
+├── apps/
+│   ├── web/              # Next.js web application
+│   └── telegram-bot/     # Telegram bot
+├── packages/
+│   ├── core/             # AI (OpenRouter) + MCP server + tools
+│   ├── database/         # Prisma schema + client
+│   └── starknet/         # Wallet + blockchain utilities
+└── package.json          # Root workspace config
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 🚀 Quick Start
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Prerequisites
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Node.js 20+
+- pnpm 9+
+- PostgreSQL database
+- OpenRouter API key
+- Telegram Bot Token (for bot)
 
-## Learn More
+### 1. Install Dependencies
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+pnpm install
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### 2. Setup Environment
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+# Copy and edit environment files
+cp apps/web/.env.example apps/web/.env
+cp apps/telegram-bot/.env.example apps/telegram-bot/.env
+```
 
-## Deploy on Vercel
+### 3. Setup Database
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+# Generate Prisma client
+pnpm db:generate
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# Push schema to database
+pnpm db:push
+```
+
+### 4. Run Applications
+
+```bash
+# Run web app
+pnpm dev --filter @gravity/web
+
+# Run telegram bot
+pnpm dev --filter @gravity/telegram-bot
+
+# Or run all
+pnpm dev
+```
+
+## 📦 Packages
+
+### @gravity/core
+
+Reusable AI and MCP tools for any bot/framework:
+
+```typescript
+import { OpenRouterClient, MCPServer } from "@gravity/core"
+
+const ai = new OpenRouterClient(apiKey, "anthropic/claude-3.5-sonnet")
+const mcp = new MCPServer()
+
+// Register tools
+mcp.registerTool({
+  name: "my_tool",
+  description: "Does something",
+  parameters: { type: "object", properties: {} },
+  handler: async (params, context) => {
+    return { result: "done" }
+  },
+})
+
+// Use AI with tools
+const response = await ai.chatCompletionWithTools(messages, mcp.getToolDefinitions())
+```
+
+### @gravity/database
+
+Database schema and Prisma client:
+
+```typescript
+import { prisma } from "@gravity/database"
+
+const user = await prisma.user.findUnique({ where: { id: userId } })
+```
+
+### @gravity/starknet
+
+Starknet utilities:
+
+```typescript
+import { generateStarknetWallet, getExplorerUrl } from "@gravity/starknet"
+
+const wallet = generateStarknetWallet()
+console.log(wallet.address)
+```
+
+## 🤖 Using with Other Bots (OpenClaw, Moltbots, etc.)
+
+The `@gravity/core` package is designed to work with any bot framework:
+
+```typescript
+import { OpenRouterClient, MCPServer } from "@gravity/core"
+import { prisma } from "@gravity/database"
+
+// Initialize services
+const ai = new OpenRouterClient(process.env.OPENROUTER_API_KEY!)
+const mcp = new MCPServer()
+
+// Register blockchain tools
+mcp.registerTool({
+  name: "get_balance",
+  description: "Get wallet balance",
+  parameters: {
+    type: "object",
+    properties: {
+      address: { type: "string" }
+    },
+    required: ["address"]
+  },
+  handler: async (params, context) => {
+    // Your implementation
+    return { balance: "100.5" }
+  }
+})
+
+// Use in your bot
+async function handleMessage(message: string, userId: string) {
+  const tools = mcp.getToolDefinitions()
+  const response = await ai.chatCompletionWithTools(
+    [{ role: "user", content: message }],
+    tools
+  )
+  
+  if (response.toolCalls) {
+    for (const call of response.toolCalls) {
+      const result = await mcp.executeTool(call.name, call.arguments, { userId })
+      // Handle result
+    }
+  }
+  
+  return response.content
+}
+```
+
+## 🤖 Telegram Bot Setup
+
+1. Create a bot with [@BotFather](https://t.me/botfather)
+2. Copy the bot token
+3. Add to `apps/telegram-bot/.env`
+4. Users just start the bot with `/start` - wallet auto-created!
+
+## 📝 Environment Variables
+
+### Required for All
+
+- `DATABASE_URL` - PostgreSQL connection string
+- `OPENROUTER_API_KEY` - Get from [openrouter.ai](https://openrouter.ai/keys)
+- `ENCRYPTION_KEY` - 32+ character key for wallet encryption
+
+### Web App Only
+
+- `NEXTAUTH_SECRET` - NextAuth.js secret
+- `NEXTAUTH_URL` - Your app URL
+
+### Telegram Bot Only
+
+- `TELEGRAM_BOT_TOKEN` - From @BotFather
+
+## 🔧 Available Scripts
+
+```bash
+# Root
+pnpm install          # Install all dependencies
+pnpm build            # Build all packages
+pnpm dev              # Run all dev servers
+pnpm lint             # Lint all packages
+pnpm typecheck        # Type check all packages
+
+# Database
+pnpm db:generate      # Generate Prisma client
+pnpm db:push          # Push schema to database
+pnpm db:migrate       # Run migrations
+
+# Per-package
+cd apps/web && pnpm dev
+cd apps/telegram-bot && pnpm dev
+cd packages/core && pnpm build
+```
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Make changes
+4. Run tests and linting
+5. Submit a PR
+
+## 📄 License
+
+MIT
